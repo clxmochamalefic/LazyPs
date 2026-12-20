@@ -24,16 +24,16 @@ GUID = '0572ea15-da74-43f0-93a3-b4fc1d37a5d6'
 Author = 'cocoalix'
 
 # このモジュールの会社またはベンダー
-CompanyName = '不明'
+CompanyName = 'Unknown'
 
 # このモジュールの著作権に関する声明
 Copyright = '(c) cocoalix.All rights reserved.'
 
 # このモジュールによって提供される機能の説明
-# Description = ''
+Description = '`lazyps` is delivery to you that behavior of lazy-load for PowerShell Modules'
 
 # このモジュールで必要な PowerShell エンジンの最小バージョン
-# PowerShellVersion = ''
+PowerShellVersion = '7.7.0'
 
 # このモジュールで必要な PowerShell ホストの名前
 # PowerShellHostName = ''
@@ -69,16 +69,28 @@ Copyright = '(c) cocoalix.All rights reserved.'
 # NestedModules = @()
 
 # このモジュールからエクスポートする関数は、最適なパフォーマンスを得るためにワイルドカードを使用せず、エントリを削除しないでください。エクスポートする関数がない場合は空の配列を使用します。
-FunctionsToExport = 'Add-LazyLoad', 'Get-LazyLoad'
+#FunctionsToExport = 'Add-LazyLoad', 'Get-LazyLoad'
+FunctionsToExport = @(
+    'Add-LazyLoad'
+,   'Get-LazyLoad'
+,   'Enable-LazyLoad'
+,   'Invoke-LazyLoadHook'
+,   'Import-LazyLoad'
+,   'Export-LazyLoad'
+)
 
 # このモジュールからエクスポートするコマンドレットは、最適なパフォーマンスを得るためにワイルドカードを使用せず、エントリを削除しないでください。エクスポートするコマンドレットがない場合は空の配列を使用します。
-CmdletsToExport = 'Add-LazyLoad', 'Get-LazyLoad'
+CmdletsToExport = @(
+)
 
 # このモジュールからエクスポートする変数
 # VariablesToExport = @()
 
 # このモジュールからエクスポートするエイリアスは、最適なパフォーマンスを得るためにワイルドカードを使用せず、エントリを削除しないでください。エクスポートするエイリアスがない場合は空の配列を使用します。
-AliasesToExport = @()
+AliasesToExport = @(
+    'addlazy'
+,   'getlazy'
+)
 
 # このモジュールからエクスポートする DSC リソース
 # DscResourcesToExport = @()
@@ -95,7 +107,13 @@ PrivateData = @{
     PSData = @{
 
         # このモジュールに適用されるタグ。これらは、オンライン ギャラリーでのモジュール検出に役立ちます。
-        # Tags = @()
+        Tags = @(
+            'module'
+        ,   'config'
+        ,   'configuration'
+        ,   'settings'
+        ,   'lazy-load'
+        )
 
         # このモジュールのライセンスの URL。
         # LicenseUri = ''
