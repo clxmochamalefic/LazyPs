@@ -1,10 +1,10 @@
-BeforeAll {
+BeforeDiscovery {
     Import-Module "$PSScriptRoot/../lazyps.psd1" -Force
 }
 Describe 'Completion registration index' {
     InModuleScope lazyps {
         BeforeEach {
-            Mock Get-PreferencePath { $TestDrive }
+            Mock Get-PreferencePath { (Get-PSDrive TestDrive).Root }
             $script:LazyIndexRefreshMilliseconds = 60000
             Reset-LazyRegistrationIndex
         }
@@ -15,12 +15,12 @@ Describe 'Completion registration index' {
             Should -Invoke Get-ChildItem -Times 1 -Exactly
         }
         It 'finds both legacy and JSON registrations after refresh' {
-            Set-Content (Join-Path $TestDrive 'legacy.ps1') '# inert'
-            Set-Content (Join-Path $TestDrive 'modern.json') '{}'
+            Set-Content (Join-Path (Get-PSDrive TestDrive).Root 'legacy.ps1') '# inert'
+            Set-Content (Join-Path (Get-PSDrive TestDrive).Root 'modern.json') '{}'
             Test-LazyRegistrationCandidate legacy | Should -BeTrue
             Test-LazyRegistrationCandidate modern | Should -BeTrue
             Test-LazyRegistrationCandidate newcommand | Should -BeFalse
-            Set-Content (Join-Path $TestDrive 'newcommand.json') '{}'
+            Set-Content (Join-Path (Get-PSDrive TestDrive).Root 'newcommand.json') '{}'
             Reset-LazyRegistrationIndex
             Test-LazyRegistrationCandidate newcommand | Should -BeTrue
         }
