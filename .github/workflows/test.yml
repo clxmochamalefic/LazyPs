@@ -1,0 +1,25 @@
+name: Test
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Install pinned PowerShell
+        shell: pwsh
+        run: ./ci/Install-CIPowerShell.ps1
+      - name: Validate and run Pester
+        shell: pwsh
+        run: |
+          & "$env:RUNNER_TEMP/lazyps-pwsh/pwsh.exe" -NoProfile -NonInteractive -File ./ci/Test-LazyPS.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

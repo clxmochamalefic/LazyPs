@@ -1,0 +1,45 @@
+name: Publish to PowerShell Gallery
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Exact manifest version to publish
+        required: true
+        default: '0.2.0'
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: lazyps-psgallery-publish
+  cancel-in-progress: false
+jobs:
+  test:
+    if: github.ref == 'refs/heads/master'
+    uses: ./.github/workflows/test.yml
+  publish:
+    if: github.ref == 'refs/heads/master'
+    needs: test
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Install pinned PowerShell
+        shell: pwsh
+        run: ./ci/Install-CIPowerShell.ps1
+      - name: Validate version and stage package
+        shell: pwsh
+        env:
+          REQUESTED_VERSION: ${{ inputs.version }}
+        run: |
+          & "$env:RUNNER_TEMP/lazyps-pwsh/pwsh.exe" -NoProfile -NonInteractive -File ./ci/Stage-LazyPS.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Publish package
+        shell: pwsh
+        env:
+          PSGALLERY_API_KEY: ${{ secrets.PSGALLERY_API_KEY }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:PSGALLERY_API_KEY)) { throw 'PSGALLERY_API_KEY is not configured.' }
+          & "$env:RUNNER_TEMP/lazyps-pwsh/pwsh.exe" -NoProfile -NonInteractive -File ./ci/Publish-LazyPS.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
