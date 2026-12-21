@@ -1,17 +1,17 @@
-BeforeAll {
+BeforeDiscovery {
     Import-Module "$PSScriptRoot/../lazyps.psd1" -Force
 }
 Describe 'Lazy registration trust' {
     InModuleScope lazyps {
         BeforeEach {
-            Mock Get-PreferencePath { $TestDrive }
+            Mock Get-PreferencePath { (Get-PSDrive TestDrive).Root }
             Mock Test-LazyElevatedSession { $false }
             $script:ApprovedLazyScripts.Clear()
         }
         It 'stores declarative module data without a script' {
             Add-LazyLoad git -Module posh-git -Force
             (Read-LazyRegistration git).Type | Should -Be 'Module'
-            Test-Path (Join-Path $TestDrive 'git.ps1') | Should -BeFalse
+            Test-Path (Join-Path (Get-PSDrive TestDrive).Root 'git.ps1') | Should -BeFalse
         }
         It 'rejects paths as command and module names' {
             { Add-LazyLoad '../bad' -Module posh-git } | Should -Throw
@@ -25,7 +25,7 @@ Describe 'Lazy registration trust' {
             Test-LazyScriptApproved foo 'Write-Output changed' | Should -BeFalse
         }
         It 'does not read legacy script registrations' {
-            Set-Content (Join-Path $TestDrive 'old.ps1') 'throw "never execute"'
+            Set-Content (Join-Path (Get-PSDrive TestDrive).Root 'old.ps1') 'throw "never execute"'
             Read-LazyRegistration old | Should -BeNullOrEmpty
         }
         It 'refuses approval in an elevated session' {
