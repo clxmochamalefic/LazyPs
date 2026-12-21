@@ -6,7 +6,7 @@ Describe 'Lazy registration trust' {
         BeforeEach {
             Mock Get-PreferencePath { (Get-PSDrive TestDrive).Root }
             Mock Test-LazyElevatedSession { $false }
-            $script:ApprovedLazyScripts.Clear()
+            $script:ApprovedLazyActions.Clear()
         }
         It 'stores declarative module data without a script' {
             Add-LazyLoad git -Module posh-git -Force
@@ -19,10 +19,37 @@ Describe 'Lazy registration trust' {
         }
         It 'does not trust custom actions until explicitly approved' {
             Add-LazyLoad foo -LazyCallCommand 'Write-Output first' -Force
-            Test-LazyScriptApproved foo 'Write-Output first' | Should -BeFalse
+            (Test-LazyActionApproved (Read-LazyRegistration foo)) | Should -BeFalse
             Approve-LazyLoad foo -Confirm:$false
-            Test-LazyScriptApproved foo 'Write-Output first' | Should -BeTrue
-            Test-LazyScriptApproved foo 'Write-Output changed' | Should -BeFalse
+            (Test-LazyActionApproved (Read-LazyRegistration foo)) | Should -BeTrue
+            (Test-LazyActionApproved @{ Command='foo'; Type='Script'; Value='Write-Output changed' }) | Should -BeFalse
+        }
+        It 'asks for approval once for a module action' {
+            Add-LazyLoad git -Module posh-git -Force
+            Mock Read-LazyApprovalKey { [ConsoleKeyInfo]::new('y', [ConsoleKey]::Y, $false, $false, $false) }
+            $entry = Read-LazyRegistration git
+            Request-LazyLoadApproval $entry | Should -BeTrue
+            Request-LazyLoadApproval $entry | Should -BeTrue
+            Should -Invoke Read-LazyApprovalKey -Exactly -Times 1
+        }
+        It 'does not cache a denied action' {
+            Add-LazyLoad foo -LazyCallCommand 'Write-Output first' -Force
+            Mock Read-LazyApprovalKey { [ConsoleKeyInfo]::new([char]13, [ConsoleKey]::Enter, $false, $false, $false) }
+            $entry = Read-LazyRegistration foo
+            Request-LazyLoadApproval $entry | Should -BeFalse
+            Test-LazyActionApproved $entry | Should -BeFalse
+        }
+        It 'does not approve Ctrl+Y' {
+            Add-LazyLoad foo -LazyCallCommand 'Write-Output first' -Force
+            Mock Read-LazyApprovalKey { [ConsoleKeyInfo]::new([char]25, [ConsoleKey]::Y, $false, $false, $true) }
+            Request-LazyLoadApproval (Read-LazyRegistration foo) | Should -BeFalse
+        }
+        It 'requires approval for a changed action type or value' {
+            $entry = @{ Command='foo'; Type='Module'; Value='posh-git' }
+            Set-LazyActionApproval $entry
+            $entry.Value = 'different-module'
+            Test-LazyActionApproved $entry | Should -BeFalse
+            Test-LazyActionApproved @{ Command='foo'; Type='Script'; Value='posh-git' } | Should -BeFalse
         }
         It 'does not read legacy script registrations' {
             Set-Content (Join-Path (Get-PSDrive TestDrive).Root 'old.ps1') 'throw "never execute"'

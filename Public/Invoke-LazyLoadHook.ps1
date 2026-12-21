@@ -1,32 +1,10 @@
-. "${PSScriptRoot}\..\Private\Init.ps1"
-. "${PSScriptRoot}\..\Private\Get-PreferencePath.ps1"
-
 $script:LazyLoaded = [System.Collections.Generic.HashSet[string]]::new(
     [StringComparer]::OrdinalIgnoreCase
 )
 
 function Invoke-LazyLoadHook {
-    <#
-        .Synopsis
-            Add lazy-load preference
-
-        .Description
-
-        .Inputs
-
-        .Link
-            Enable-LazyLoad
-    #>
-
-    [CmdletBinding( SupportsShouldProcess )]
-    [OutputType( [Void] )]
+    [CmdletBinding()]
     param($Key, $Arg)
-
-    begin {
-        Write-Verbose "$($MyInvocation.MyCommand.Name):: Function begin"
-    }
-
-    process {
 
     $line = ''
     $cursorPos = 0
@@ -34,49 +12,34 @@ function Invoke-LazyLoadHook {
 
     try {
         [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferState(
-            [ref]$line,
-            [ref]$cursorPos
+            [ref]$line, [ref]$cursorPos
         )
-
         $command = ($line.TrimStart() -split '\s+', 2)[0]
+        if (-not (Test-LazyRegistrationName $command) -or $script:LazyLoaded.Contains($command)) { return }
 
-        if ([string]::IsNullOrEmpty($command)) {
-            return
-        }
-
-        # 単純なコマンド名のみ許可
-        if ($command -notmatch '^[a-zA-Z0-9_.-]+$') {
-            return
-        }
-
-        if ($script:lazyLoaded.Contains($command)) {
-            return
-        }
-
+        # Fail closed before reading or executing any registration in elevated sessions.
+        if (Test-LazyElevatedSession) { return }
         $entry = Read-LazyRegistration $command
-        if ($null -eq $entry -or (Test-LazyElevatedSession)) { return }
-        if ($entry.Type -eq 'Script' -and -not (Test-LazyScriptApproved $command $entry.Value)) { return }
+        if ($null -eq $entry) { return }
 
-        # コンソールの描画位置を調整
+        # Move to the end of the editing buffer before any terminal output.
         [Microsoft.PowerShell.PSConsoleReadLine]::SetCursorPosition($line.Length)
         [Console]::Write("`e[0K")
         Write-Host ""
-
         $needsRedraw = $true
 
-        Write-Host "Lazy loading: $command" -ForegroundColor Green
+        # Approval and execution use the same validated in-memory entry.
+        # The file is never read again after the approval prompt.
+        if (-not (Request-LazyLoadApproval $entry)) { return }
 
-        # 登録されたスクリプトを実行
+        Write-Host "Lazy loading: $command" -ForegroundColor Green
         $ErrorActionPreference = 'Stop'
         if ($entry.Type -eq 'Module') {
             Import-Module -Name $entry.Value -Global -ErrorAction Stop
         } else {
-            # Execute only the same in-memory text that was approved.
             & ([scriptblock]::Create($entry.Value))
         }
-
-        [void]$script:lazyLoaded.Add($command)
-
+        [void]$script:LazyLoaded.Add($command)
     } catch {
         if (-not $needsRedraw) {
             [Microsoft.PowerShell.PSConsoleReadLine]::SetCursorPosition($line.Length)
@@ -85,23 +48,14 @@ function Invoke-LazyLoadHook {
             $needsRedraw = $true
         }
         Write-Host "Lazy loading failed: $_" -ForegroundColor Red
-
     } finally {
-        if ($needsRedraw) {
-            [Microsoft.PowerShell.PSConsoleReadLine]::InvokePrompt(
-                $null,
-                [Console]::CursorTop
-            )
-
-            [Microsoft.PowerShell.PSConsoleReadLine]::SetCursorPosition($cursorPos)
+        try {
+            if ($needsRedraw) {
+                [Microsoft.PowerShell.PSConsoleReadLine]::InvokePrompt($null, [Console]::CursorTop)
+                [Microsoft.PowerShell.PSConsoleReadLine]::SetCursorPosition($cursorPos)
+            }
+        } finally {
+            [Microsoft.PowerShell.PSConsoleReadLine]::Complete($Key, $Arg)
         }
-
-        [Microsoft.PowerShell.PSConsoleReadLine]::Complete($Key, $Arg)
-    }
-    }
-
-    end {
-        Write-Verbose "$($MyInvocation.MyCommand.Name):: Function ended"
     }
 }
-

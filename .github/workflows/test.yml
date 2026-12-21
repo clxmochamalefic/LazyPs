@@ -23,3 +23,18 @@ jobs:
         run: |
           & "$env:RUNNER_TEMP/lazyps-pwsh/pwsh.exe" -NoProfile -NonInteractive -File ./ci/Test-LazyPS.ps1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Install Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: Tests/E2E/package-lock.json
+      - name: Run terminal E2E tests
+        shell: pwsh
+        working-directory: Tests/E2E
+        run: |
+          $env:LAZYPS_E2E_PWSH = "$env:RUNNER_TEMP/lazyps-pwsh/pwsh.exe"
+          npm ci
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

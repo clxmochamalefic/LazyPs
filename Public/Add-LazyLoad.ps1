@@ -34,11 +34,9 @@ function Add-LazyLoad {
     if ($PSCmdlet.ShouldProcess($path, 'Save lazy-load registration')) {
         Init
         $entry | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath $path -Encoding utf8 -ErrorAction Stop
-        [void]$script:ApprovedLazyScripts.Remove($BaseCommand)
+        [void]$script:ApprovedLazyActions.Remove($BaseCommand)
         if (Get-Command Reset-LazyRegistrationIndex -ErrorAction SilentlyContinue) { Reset-LazyRegistrationIndex }
-        if ($entry.Type -eq 'Script') {
-            Write-Host "Custom action registered but disabled until Approve-LazyLoad $BaseCommand."
-        }
+        Write-Host "Registered $BaseCommand. The first matching Tab press will request approval."
     }
 }
 Set-Alias addlazy Add-LazyLoad

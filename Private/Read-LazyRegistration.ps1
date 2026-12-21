@@ -39,12 +39,53 @@ function Test-LazyElevatedSession {
     } catch { return $true }
 }
 
-$script:ApprovedLazyScripts = [System.Collections.Generic.Dictionary[string,string]]::new(
+$script:ApprovedLazyActions = [System.Collections.Generic.Dictionary[string,object]]::new(
     [StringComparer]::OrdinalIgnoreCase
 )
 
-function Test-LazyScriptApproved {
-    param([string]$Command, [string]$Value)
-    $approved = ''
-    return ($script:ApprovedLazyScripts.TryGetValue($Command, [ref]$approved) -and $approved -ceq $Value)
+function Test-LazyActionApproved {
+    param($Entry)
+    $approved = $null
+    return ($script:ApprovedLazyActions.TryGetValue($Entry.Command, [ref]$approved) -and
+        $approved.Type -ceq $Entry.Type -and $approved.Value -ceq $Entry.Value)
+}
+
+function Set-LazyActionApproval {
+    param($Entry)
+    # Copy the approved action: never retain a mutable registration object.
+    $script:ApprovedLazyActions[$Entry.Command] = @{
+        Type = $Entry.Type
+        Value = $Entry.Value
+    }
+}
+
+function Format-LazyAction {
+    param($Entry)
+    # JSON escaping prevents control characters in a registration from altering
+    # the terminal display or hiding what the user is being asked to approve.
+    $value = ConvertTo-Json -InputObject $Entry.Value -Compress -EscapeHandling EscapeNonAscii
+    if ($Entry.Type -eq 'Module') { return "Import-Module -Name $value -Global" }
+    return $value
+}
+
+function Read-LazyApprovalKey {
+    # PSReadLine is already inside a key handler; do not recursively call ReadLine.
+    return [Console]::ReadKey($true)
+}
+
+function Request-LazyLoadApproval {
+    param($Entry)
+    if (Test-LazyActionApproved $Entry) { return $true }
+    Write-Host "LazyPS: Approve $($Entry.Command) for this session?"
+    Write-Host "  $(Format-LazyAction $Entry)"
+    Write-Host '[y/N]: ' -NoNewline
+    $key = Read-LazyApprovalKey
+    if ($key.KeyChar -cin @('y', 'Y') -and
+        -not ($key.Modifiers -band ([ConsoleModifiers]::Control -bor [ConsoleModifiers]::Alt))) {
+        Write-Host 'y'
+        Set-LazyActionApproval $Entry
+        return $true
+    }
+    Write-Host 'n'
+    return $false
 }
