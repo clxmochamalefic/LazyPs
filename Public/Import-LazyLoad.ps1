@@ -34,8 +34,8 @@ function Import-LazyLoad {
             Init
             $item.Entry | ConvertTo-Json -Depth 3 |
                 Set-Content -LiteralPath $item.Path -Encoding utf8 -ErrorAction Stop
-            # In the hardened loader, any changed script requires re-approval.
-            $approvals = Get-Variable -Name ApprovedLazyScripts -Scope Script -ErrorAction SilentlyContinue
+            # In the hardened loader, any changed action requires re-approval.
+            $approvals = Get-Variable -Name ApprovedLazyActions -Scope Script -ErrorAction SilentlyContinue
             if ($null -ne $approvals) { [void]$approvals.Value.Remove($item.Entry.Command) }
             if (Get-Command Reset-LazyRegistrationIndex -ErrorAction SilentlyContinue) { Reset-LazyRegistrationIndex }
         }

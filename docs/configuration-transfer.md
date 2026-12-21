@@ -14,6 +14,5 @@ defaults to Fail; Skip and Overwrite are explicit alternatives (Overwrite replac
 the JSON registration, leaving any legacy file untouched).
 
 The hardened loader from issue #1 is required for imported JSON registrations
-to become usable. Custom actions require separate approval in the receiving
-session. On 0.1.0, imported JSON is intentionally inert. I/O errors during writing
+to become usable. Both module and custom actions require approval in the receiving session, requested on the first matching Tab press or explicitly via Approve-LazyLoad. On 0.1.0, imported JSON is intentionally inert. I/O errors during writing
 can leave earlier registrations written; transactional rollback is future work.

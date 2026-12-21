@@ -20,13 +20,18 @@ Install-Module lazyps -Scope CurrentUser
 Add-LazyLoad -BaseCommand git -Module posh-git
 ```
 
-Custom PowerShell actions are explicit and require approval of the exact contents
-in each session:
+Custom PowerShell actions can be registered explicitly:
 
 ```powershell
 Add-LazyLoad -BaseCommand mise -LazyCallCommand 'Write-Verbose "custom action"'
-Approve-LazyLoad mise
 ```
+
+The first Tab press for an unloaded registered command displays its action
+and asks for session-only approval (both module and custom actions).
+Press Y to approve, or N, Enter, or Escape to decline and continue normal
+completion. A declined action remains unapproved and may be requested again
+on a subsequent Tab. Successful loads are not repeated in that session.
+Alternatively, approve explicitly with `Approve-LazyLoad mise` before Tab.
 
 Registrations are versioned JSON data. Legacy 0.1.0 `.ps1` registrations are
 not executed; review and re-register them explicitly. No automatic migration
