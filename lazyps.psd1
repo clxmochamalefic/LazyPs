@@ -12,7 +12,7 @@
 RootModule = 'lazyps.psm1'
 
 # このモジュールのバージョン番号。
-ModuleVersion = '0.2.0'
+ModuleVersion = '0.2.1'
 
 # サポートされている PSEditions
 # CompatiblePSEditions = @()
