@@ -24,7 +24,6 @@ function Invoke-LazyLoadHook {
 
     begin {
         Write-Verbose "$($MyInvocation.MyCommand.Name):: Function begin"
-        Init
     }
 
     process {
@@ -54,12 +53,9 @@ function Invoke-LazyLoadHook {
             return
         }
 
-        $preferencePath = Get-PreferencePath
-        $path = Join-Path $preferencePath "${command}.ps1"
-
-        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
-            return
-        }
+        $entry = Read-LazyRegistration $command
+        if ($null -eq $entry -or (Test-LazyElevatedSession)) { return }
+        if ($entry.Type -eq 'Script' -and -not (Test-LazyScriptApproved $command $entry.Value)) { return }
 
         # コンソールの描画位置を調整
         [Microsoft.PowerShell.PSConsoleReadLine]::SetCursorPosition($line.Length)
@@ -72,11 +68,22 @@ function Invoke-LazyLoadHook {
 
         # 登録されたスクリプトを実行
         $ErrorActionPreference = 'Stop'
-        & $path
+        if ($entry.Type -eq 'Module') {
+            Import-Module -Name $entry.Value -Global -ErrorAction Stop
+        } else {
+            # Execute only the same in-memory text that was approved.
+            & ([scriptblock]::Create($entry.Value))
+        }
 
         [void]$script:lazyLoaded.Add($command)
 
     } catch {
+        if (-not $needsRedraw) {
+            [Microsoft.PowerShell.PSConsoleReadLine]::SetCursorPosition($line.Length)
+            [Console]::Write("`e[0K")
+            Write-Host ""
+            $needsRedraw = $true
+        }
         Write-Host "Lazy loading failed: $_" -ForegroundColor Red
 
     } finally {

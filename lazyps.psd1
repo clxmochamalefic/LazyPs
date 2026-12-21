@@ -72,6 +72,7 @@ PowerShellVersion = '7.7.0'
 #FunctionsToExport = 'Add-LazyLoad', 'Get-LazyLoad'
 FunctionsToExport = @(
     'Add-LazyLoad'
+,   'Approve-LazyLoad'
 ,   'Get-LazyLoad'
 ,   'Enable-LazyLoad'
 ,   'Invoke-LazyLoadHook'
