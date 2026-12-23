@@ -15,7 +15,7 @@ $module = Get-Module lazyps
     }
 }
 
-foreach ($name in @('lazypsaccept','lazypsdecline','lazypsfail','lazypsmodule','lazypsplain','lazypscursor','lazypsstale')) {
+foreach ($name in @('lazypsaccept','lazypsdecline','lazypsfail','lazypsmodule','lazypsplain','lazypscursor','lazypsstale','lazypsrun','lazypsother','lazypsrunfail','lazypsboth')) {
     Set-Item -Path "Function:global:$name" -Value {
         param([string]$Item)
         Write-Host "E2E_RESULT:$Item"
@@ -61,5 +61,26 @@ Set-PSReadLineKeyHandler -Chord F12 -ScriptBlock {
     [Microsoft.PowerShell.PSConsoleReadLine]::InvokePrompt($null,[Console]::CursorTop)
     [Microsoft.PowerShell.PSConsoleReadLine]::SetCursorPosition($cursor)
 }
-Enable-LazyLoad
+Add-LazyLoad -BaseCommand @('lazypsrun','lazypsother') -Trigger Execute -Group runtime -LazyCallCommand '$env:LAZYPS_TEST_ACTIVATED = "yes"; [IO.File]::AppendAllText($env:LAZYPS_TEST_LOG,"activated;")'
+Add-LazyLoad lazypsrunfail -Trigger Execute -LazyCallCommand 'throw "E2E_EXEC_FAILURE"'
+Add-LazyLoad lazypsboth -Trigger Both -LazyCallCommand '[IO.File]::AppendAllText($env:LAZYPS_TEST_LOG,"both;")'
+function global:lazypsrun {
+    param([string]$Item)
+    Write-Host "E2E_RESULT:$Item/$env:LAZYPS_TEST_ACTIVATED"
+}
+function global:lazypsother {
+    param([string]$Item)
+    Write-Host "E2E_RESULT:$Item/$env:LAZYPS_TEST_ACTIVATED"
+}
+if ($env:LAZYPS_TEST_HOOKS -eq 'default') {
+    Enable-LazyLoad
+} elseif ($env:LAZYPS_TEST_HOOKS -eq 'custom') {
+    Set-PSReadLineKeyHandler -Chord Enter -BriefDescription E2ECustomEnter -ScriptBlock {
+        param($key,$arg)
+        [Microsoft.PowerShell.PSConsoleReadLine]::AcceptLine($key,$arg)
+    }
+    Enable-LazyLoad
+} else {
+    Enable-LazyLoad -Trigger Both
+}
 Write-Host 'E2E_READY'

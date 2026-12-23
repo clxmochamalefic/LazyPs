@@ -12,7 +12,7 @@
 RootModule = 'lazyps.psm1'
 
 # このモジュールのバージョン番号。
-ModuleVersion = '0.2.1'
+ModuleVersion = '0.3.0'
 
 # サポートされている PSEditions
 # CompatiblePSEditions = @()
@@ -75,6 +75,7 @@ FunctionsToExport = @(
 ,   'Approve-LazyLoad'
 ,   'Get-LazyLoad'
 ,   'Enable-LazyLoad'
+,   'Disable-LazyLoad'
 ,   'Invoke-LazyLoadHook'
 ,   'Import-LazyLoad'
 ,   'Export-LazyLoad'

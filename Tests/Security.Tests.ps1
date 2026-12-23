@@ -51,6 +51,26 @@ Describe 'Lazy registration trust' {
             Test-LazyActionApproved $entry | Should -BeFalse
             Test-LazyActionApproved @{ Command='foo'; Type='Script'; Value='posh-git' } | Should -BeFalse
         }
+        It 'shares a group only for identical action snapshots' {
+            Add-LazyLoad @('node','npm') -Trigger Execute -Group mise -LazyCallCommand 'Write-Host test' -Force
+            Set-LazyActionApproval (Read-LazyRegistration node)
+            Test-LazyActionApproved (Read-LazyRegistration npm) | Should -BeTrue
+            $other = Read-LazyRegistration npm
+            $other.Value = 'Write-Host changed'
+            Test-LazyActionApproved $other | Should -BeFalse
+            $other.Value = 'Write-Host test'
+            $other.Group = 'different'
+            Test-LazyActionApproved $other | Should -BeFalse
+        }
+        It 'defaults legacy JSON to completion only' {
+            @{ Version=1; Command='oldjson'; Type='Script'; Value='Write-Host old' } |
+                ConvertTo-Json | Set-Content (Join-Path (Get-PSDrive TestDrive).Root 'oldjson.json')
+            (Read-LazyRegistration oldjson).Trigger | Should -Be Completion
+        }
+        It 'rejects invalid triggers and group names' {
+            { Add-LazyLoad foo -Module posh-git -Trigger Invalid } | Should -Throw
+            { Add-LazyLoad foo -Module posh-git -Group '../bad' } | Should -Throw
+        }
         It 'does not read legacy script registrations' {
             Set-Content (Join-Path (Get-PSDrive TestDrive).Root 'old.ps1') 'throw "never execute"'
             Read-LazyRegistration old | Should -BeNullOrEmpty

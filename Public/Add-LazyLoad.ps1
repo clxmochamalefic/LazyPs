@@ -3,7 +3,7 @@ function Add-LazyLoad {
     param(
         [Parameter(Mandatory, Position=0)]
         [Alias('Base','Key')]
-        [string]$BaseCommand,
+        [string[]]$BaseCommand,
 
         [Parameter(Mandatory, ParameterSetName='Module')]
         [string]$Module,
@@ -12,31 +12,39 @@ function Add-LazyLoad {
         [Alias('LazyCall','Value')]
         [string]$LazyCallCommand,
 
+        [ValidateSet('Completion','Execute','Both')][string]$Trigger = 'Completion',
+        [AllowEmptyString()][string]$Group = '',
         [switch]$Force
     )
-    if (-not (Test-LazyRegistrationName $BaseCommand)) { throw 'Invalid command name.' }
+    foreach ($command in $BaseCommand) {
+        if (-not (Test-LazyRegistrationName $command)) { throw 'Invalid command name.' }
+    }
+    if ($Group -and -not (Test-LazyRegistrationName $Group)) { throw 'Invalid group name.' }
     if ($PSCmdlet.ParameterSetName -eq 'Module') {
         if (-not (Test-LazyRegistrationName $Module)) { throw 'Specify a module name, not a path.' }
-        $entry = @{ Version=1; Command=$BaseCommand; Type='Module'; Value=$Module }
+        $entry = @{ Version=2; Trigger=$Trigger; Group=$Group; Type='Module'; Value=$Module }
     } else {
         if ([string]::IsNullOrWhiteSpace($LazyCallCommand)) { throw 'Script action cannot be empty.' }
-        $entry = @{ Version=1; Command=$BaseCommand; Type='Script'; Value=$LazyCallCommand }
+        $entry = @{ Version=2; Trigger=$Trigger; Group=$Group; Type='Script'; Value=$LazyCallCommand }
     }
 
-    $path = Join-Path (Get-PreferencePath) "$BaseCommand.json"
-    if (Test-Path -LiteralPath $path) {
-        if ((Get-Item -LiteralPath $path).Attributes -band [IO.FileAttributes]::ReparsePoint) {
-            throw 'Linked registration files are not supported.'
+    foreach ($command in $BaseCommand) {
+        $entry.Command = $command
+        $path = Join-Path (Get-PreferencePath) "$command.json"
+        if (Test-Path -LiteralPath $path) {
+            if ((Get-Item -LiteralPath $path).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                throw 'Linked registration files are not supported.'
+            }
+            if (-not $Force -and -not $WhatIfPreference -and
+                -not $PSCmdlet.ShouldContinue("Replace $command?", 'Existing registration')) { continue }
         }
-        if (-not $Force -and -not $WhatIfPreference -and
-            -not $PSCmdlet.ShouldContinue("Replace $BaseCommand?", 'Existing registration')) { return }
-    }
-    if ($PSCmdlet.ShouldProcess($path, 'Save lazy-load registration')) {
-        Init
-        $entry | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath $path -Encoding utf8 -ErrorAction Stop
-        [void]$script:ApprovedLazyActions.Remove($BaseCommand)
-        if (Get-Command Reset-LazyRegistrationIndex -ErrorAction SilentlyContinue) { Reset-LazyRegistrationIndex }
-        Write-Host "Registered $BaseCommand. The first matching Tab press will request approval."
+        if ($PSCmdlet.ShouldProcess($path, 'Save lazy-load registration')) {
+            Init
+            $entry | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath $path -Encoding utf8 -ErrorAction Stop
+            [void]$script:ApprovedLazyActions.Remove((Get-LazyActionKey $entry))
+            if (Get-Command Reset-LazyRegistrationIndex -ErrorAction SilentlyContinue) { Reset-LazyRegistrationIndex }
+            Write-Host "Registered $command ($Trigger). The first matching trigger will request approval."
+        }
     }
 }
 Set-Alias addlazy Add-LazyLoad
