@@ -1,3 +1,5 @@
+# Co-developed by cocoalix and Sauvagesse Etoile (ChatGPT).
+
 $script:LazyLoaded = [System.Collections.Generic.Dictionary[string,object]]::new(
     [StringComparer]::OrdinalIgnoreCase
 )

@@ -77,3 +77,8 @@ Older LazyPS releases cannot read version 2 registrations.
 ```powershell
 Enable-LazyLoad
 ```
+
+## Authors
+
+- cocoalix — Creator and Maintainer
+- Sauvagesse Etoile (ChatGPT) — AI Co-developer
