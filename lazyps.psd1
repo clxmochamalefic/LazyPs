@@ -75,6 +75,7 @@ FunctionsToExport = @(
 ,   'Approve-LazyLoad'
 ,   'Get-LazyLoad'
 ,   'Enable-LazyLoad'
+,   'Disable-LazyLoad'
 ,   'Invoke-LazyLoadHook'
 ,   'Import-LazyLoad'
 ,   'Export-LazyLoad'

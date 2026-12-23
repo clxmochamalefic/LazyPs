@@ -72,5 +72,15 @@ function global:lazypsother {
     param([string]$Item)
     Write-Host "E2E_RESULT:$Item/$env:LAZYPS_TEST_ACTIVATED"
 }
-Enable-LazyLoad
+if ($env:LAZYPS_TEST_HOOKS -eq 'default') {
+    Enable-LazyLoad
+} elseif ($env:LAZYPS_TEST_HOOKS -eq 'custom') {
+    Set-PSReadLineKeyHandler -Chord Enter -BriefDescription E2ECustomEnter -ScriptBlock {
+        param($key,$arg)
+        [Microsoft.PowerShell.PSConsoleReadLine]::AcceptLine($key,$arg)
+    }
+    Enable-LazyLoad
+} else {
+    Enable-LazyLoad -Trigger Both
+}
 Write-Host 'E2E_READY'

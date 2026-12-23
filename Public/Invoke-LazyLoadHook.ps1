@@ -23,7 +23,8 @@ function Get-LazyInteractiveCommands {
 
 function Invoke-LazyLoadHook {
     [CmdletBinding()]
-    param($Key, $Arg, [ValidateSet('Completion','Execute')][string]$Trigger='Completion')
+    param($Key, $Arg, [ValidateSet('Completion','Execute')][string]$Trigger='Completion',
+        [ValidateSet('AcceptLine','ValidateAndAcceptLine')][string]$AcceptFunction='AcceptLine')
 
     $line = ''
     $cursorPos = 0
@@ -89,7 +90,11 @@ function Invoke-LazyLoadHook {
             if ($Trigger -eq 'Completion') {
                 [Microsoft.PowerShell.PSConsoleReadLine]::Complete($Key, $Arg)
             } elseif ($allowExecution) {
-                [Microsoft.PowerShell.PSConsoleReadLine]::AcceptLine($Key, $Arg)
+                if ($AcceptFunction -eq 'ValidateAndAcceptLine') {
+                    [Microsoft.PowerShell.PSConsoleReadLine]::ValidateAndAcceptLine($Key, $Arg)
+                } else {
+                    [Microsoft.PowerShell.PSConsoleReadLine]::AcceptLine($Key, $Arg)
+                }
             }
         }
     }

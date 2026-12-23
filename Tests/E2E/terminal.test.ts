@@ -20,11 +20,11 @@ class Session {
     private readonly exitPromise: Promise<void>;
     private readonly subscriptions: { dispose(): void }[] = [];
 
-    constructor(readonly directory: string, elevation: 'normal' | 'elevated') {
+    constructor(readonly directory: string, elevation: 'normal' | 'elevated', hooks: 'both' | 'default' | 'custom') {
         this.pty = spawn(pwsh, ['-NoLogo', '-NoProfile', '-NoExit', '-File', bootstrap], {
             name: 'xterm-256color', cols: 160, rows: 50, cwd: root,
             env: { ...process.env, LOCALAPPDATA: directory, LAZYPS_ROOT: root,
-                LAZYPS_TEST_LOG: join(directory, 'actions.log'), LAZYPS_TEST_ELEVATION: elevation },
+                LAZYPS_TEST_LOG: join(directory, 'actions.log'), LAZYPS_TEST_ELEVATION: elevation, LAZYPS_TEST_HOOKS: hooks },
             ...(process.platform === 'win32' ? { useConpty: true } : {}),
         });
         this.subscriptions.push(this.pty.onData(data => {
@@ -90,11 +90,11 @@ class Session {
     }
 }
 
-async function withSession(body: (s: Session) => Promise<void>, elevation: 'normal' | 'elevated' = 'normal') {
+async function withSession(body: (s: Session) => Promise<void>, elevation: 'normal' | 'elevated' = 'normal', hooks: 'both' | 'default' | 'custom' = 'both') {
     const directory = await mkdtemp(join(tmpdir(), 'lazyps-e2e-'));
     let session: Session | undefined;
     try {
-        session = new Session(directory, elevation);
+        session = new Session(directory, elevation, hooks);
         await session.ready();
         await body(session);
     } finally {
@@ -266,3 +266,54 @@ test('Enter supports a command not yet defined', async () => withSession(async s
     s.send('y');
     await s.waitFor('executed missing command', () => s.screen().split('\n').some(line => line.trim() === 'E2E_MISSING_OK'));
 }));
+
+test('default enable prints usage and leaves Enter untouched; explicit Execute is cumulative', async () => withSession(async s => {
+    await s.contains('LazyPS usage: Enable-LazyLoad -Trigger');
+    await s.typeLine('lazypsrun -Item plain');
+    s.send('\r');
+    await s.contains('E2E_RESULT:plain/');
+    await s.waitFor('empty prompt', () => s.currentLine().trim() === 'LPS>');
+    assert.equal(await s.actions(), '');
+    assert.ok(!s.screen().includes('LazyPS: Approve lazypsrun'));
+
+    await s.typeLine('Enable-LazyLoad -Trigger Execute');
+    s.send('\r');
+    await s.waitFor('empty prompt', () => s.currentLine().trim() === 'LPS>');
+    await s.typeLine('lazypsrun -Item opted');
+    s.send('\r');
+    await s.lineContains('[y/N]:');
+    s.send('y');
+    await s.contains('E2E_RESULT:opted/yes');
+    await s.waitFor('empty prompt', () => s.currentLine().trim() === 'LPS>');
+    await prompt(s, 'lazypsaccept');
+    s.send('y');
+    await s.runCompleted('verified');
+    assert.equal(await s.actions(), 'activated;accepted;');
+}, 'normal', 'default'));
+
+test('disabling Execute restores Enter without disabling Tab', async () => withSession(async s => {
+    await s.typeLine('Disable-LazyLoad -Trigger Execute');
+    s.send('\r');
+    await s.waitFor('empty prompt', () => s.currentLine().trim() === 'LPS>');
+    await s.typeLine('lazypsrun -Item plain');
+    s.send('\r');
+    await s.contains('E2E_RESULT:plain/');
+    await s.waitFor('empty prompt', () => s.currentLine().trim() === 'LPS>');
+    assert.equal(await s.actions(), '');
+    assert.ok(!s.screen().includes('LazyPS: Approve lazypsrun'));
+    await prompt(s, 'lazypsaccept');
+    s.send('y');
+    await s.runCompleted('verified');
+}, 'normal'));
+
+test('custom Enter binding is not replaced by explicit enable', async () => withSession(async s => {
+    await s.typeLine('Enable-LazyLoad -Trigger Execute');
+    s.send('\r');
+    await s.contains('will not replace the custom Enter handler');
+    await s.waitFor('empty prompt', () => s.currentLine().trim() === 'LPS>');
+    await s.typeLine('lazypsrun -Item custom');
+    s.send('\r');
+    await s.contains('E2E_RESULT:custom/');
+    assert.equal(await s.actions(), '');
+    assert.ok(!s.screen().includes('LazyPS: Approve lazypsrun'));
+}, 'normal', 'custom'));
