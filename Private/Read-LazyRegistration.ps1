@@ -16,7 +16,7 @@ function Read-LazyRegistration {
     $entry = Get-Content -LiteralPath $path -Raw -ErrorAction Stop | ConvertFrom-Json -AsHashtable -ErrorAction Stop
     if ($entry -isnot [System.Collections.IDictionary] -or
         ($entry.Version -isnot [long] -and $entry.Version -isnot [int]) -or
-        $entry.Version -ne 1 -or $entry.Command -isnot [string] -or
+        $entry.Version -notin @(1, 2) -or $entry.Command -isnot [string] -or
         $entry.Command -ine $Command -or $entry.Value -isnot [string] -or
         [string]::IsNullOrWhiteSpace($entry.Value) -or $entry.Type -isnot [string] -or $entry.Type -notin @('Module', 'Script')) {
         throw 'Invalid lazy-load registration.'
@@ -24,7 +24,7 @@ function Read-LazyRegistration {
     if ($entry.Type -eq 'Module' -and -not (Test-LazyRegistrationName $entry.Value)) {
         throw 'A module registration must contain a module name, not a path.'
     }
-    return $entry
+    return (ConvertTo-LazyTransferEntry $entry)
 }
 
 function Test-LazyElevatedSession {
@@ -39,24 +39,36 @@ function Test-LazyElevatedSession {
     } catch { return $true }
 }
 
+function Get-LazyActionKey {
+    param($Entry)
+    if ($Entry.Group) { return "group:$($Entry.Group)" }
+    return $Entry.Command
+}
+
+function Test-LazyActionSnapshot {
+    param($Cache, $Entry)
+    $snapshot = $null
+    return ($Cache.TryGetValue((Get-LazyActionKey $Entry), [ref]$snapshot) -and
+        $snapshot.Type -ceq $Entry.Type -and $snapshot.Value -ceq $Entry.Value)
+}
+
+function Set-LazyActionSnapshot {
+    param($Cache, $Entry)
+    $Cache[(Get-LazyActionKey $Entry)] = @{ Type=$Entry.Type; Value=$Entry.Value }
+}
+
 $script:ApprovedLazyActions = [System.Collections.Generic.Dictionary[string,object]]::new(
     [StringComparer]::OrdinalIgnoreCase
 )
 
 function Test-LazyActionApproved {
     param($Entry)
-    $approved = $null
-    return ($script:ApprovedLazyActions.TryGetValue($Entry.Command, [ref]$approved) -and
-        $approved.Type -ceq $Entry.Type -and $approved.Value -ceq $Entry.Value)
+    return (Test-LazyActionSnapshot $script:ApprovedLazyActions $Entry)
 }
 
 function Set-LazyActionApproval {
     param($Entry)
-    # Copy the approved action: never retain a mutable registration object.
-    $script:ApprovedLazyActions[$Entry.Command] = @{
-        Type = $Entry.Type
-        Value = $Entry.Value
-    }
+    Set-LazyActionSnapshot $script:ApprovedLazyActions $Entry
 }
 
 function Format-LazyAction {
@@ -77,6 +89,7 @@ function Request-LazyLoadApproval {
     param($Entry)
     if (Test-LazyActionApproved $Entry) { return $true }
     Write-Host "LazyPS: Approve $($Entry.Command) for this session?"
+    if ($Entry.Group) { Write-Host "  Group: $($Entry.Group)" }
     Write-Host "  $(Format-LazyAction $Entry)"
     Write-Host '[y/N]: ' -NoNewline
     $key = Read-LazyApprovalKey

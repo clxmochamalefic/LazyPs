@@ -23,20 +23,15 @@ function Enable-LazyLoad {
     process {
         $script:LazyIndexRefreshMilliseconds = $IndexRefreshMilliseconds
         Reset-LazyRegistrationIndex
-        Set-PSReadLineKeyHandler -Chord Tab `
-            -BriefDescription "LazyPS" `
-            -Description "Load modules before command completion" `
-            -ScriptBlock {
+        Set-PSReadLineKeyHandler -Chord Tab -BriefDescription "LazyPS" `
+            -Description "Load registrations before command completion" -ScriptBlock {
                 param($key, $arg)
-                $line = ''
-                $cursor = 0
-                [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferState([ref]$line, [ref]$cursor)
-                $command = ($line.TrimStart() -split '\s+', 2)[0]
-                if (Test-LazyRegistrationCandidate $command) {
-                    Invoke-LazyLoadHook -Key $key -Arg $arg
-                } else {
-                    [Microsoft.PowerShell.PSConsoleReadLine]::Complete($key, $arg)
-                }
+                Invoke-LazyLoadHook -Key $key -Arg $arg -Trigger Completion
+            }
+        Set-PSReadLineKeyHandler -Chord Enter -BriefDescription "LazyPSExecute" `
+            -Description "Load registrations before accepting command line" -ScriptBlock {
+                param($key, $arg)
+                Invoke-LazyLoadHook -Key $key -Arg $arg -Trigger Execute
             }
     }
     

@@ -43,7 +43,36 @@ PowerShell module search path. Custom actions run with full session privileges;
 approval is not a sandbox or protection against an attacker already controlling
 the same user or process. Do not auto-approve mutable actions in your profile.
 
-### trap `<Tab>` key input
+### Lazy runtime activation
+
+Register several executable names with one action and a shared group:
+
+```powershell
+Add-LazyLoad -BaseCommand @('node','npm','npx','dotnet') `
+    -LazyCallCommand '$activation = & mise activate pwsh | Out-String; if ($LASTEXITCODE -ne 0) { throw "mise activation failed" }; Invoke-Expression $activation' `
+    -Trigger Execute -Group mise
+```
+
+The first matching Enter prompts for approval before the original command
+runs. Declining or failing leaves the original input editable, without
+executing it. A group shares approval and successful initialization only
+when the action type and exact text match. Use the same action for all
+members of a group. Use `Completion` (default), `Execute`, or `Both`.
+Registrations are explicit: no mise process is spawned to discover
+commands on each Enter. The example trusts the installed mise executable
+and its generated script; use mise's normal project config trust controls.
+
+Only direct interactive pipeline commands are detected, not commands
+inside scripts, nested expressions, dynamic invocations or conditionals.
+Explicit paths are not matched. In elevated/unsupported sessions lazy
+loading is skipped. Custom actions should use explicit global functions
+for persistent definitions and process environment variables for PATH.
+
+Version 1 JSON registrations continue to default to Completion. New
+registrations use version 2 and preserve trigger and group in exports.
+Older LazyPS releases cannot read version 2 registrations.
+
+### Enable Tab and Enter hooks
 
 ```powershell
 Enable-LazyLoad

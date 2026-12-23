@@ -1,3 +1,5 @@
 enum LazyLoadType {
-    Completion  # press Tab key
+    Completion
+    Execute
+    Both
 }

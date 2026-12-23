@@ -1,46 +1,75 @@
-$script:LazyLoaded = [System.Collections.Generic.HashSet[string]]::new(
+$script:LazyLoaded = [System.Collections.Generic.Dictionary[string,object]]::new(
     [StringComparer]::OrdinalIgnoreCase
 )
 
+function Get-LazyInteractiveCommands {
+    param($Ast, [string]$Trigger, [int]$Cursor)
+    # Only direct top-level pipeline commands; never traverse script blocks or
+    # nested expressions that might not execute. For completion, use the
+    # command containing the cursor (including trailing whitespace).
+    $commands = @($Ast.EndBlock.Statements | ForEach-Object {
+        if ($_ -is [System.Management.Automation.Language.PipelineAst]) { $_.PipelineElements }
+    } | Where-Object { $_ -is [System.Management.Automation.Language.CommandAst] })
+    if ($Trigger -eq 'Completion') {
+        $commands = @($commands | Where-Object { $_.Extent.StartOffset -le $Cursor } | Select-Object -Last 1)
+    }
+    foreach ($command in $commands) {
+        $name = $command.GetCommandName()
+        if (Test-LazyRegistrationName $name) { $name }
+    }
+}
+
 function Invoke-LazyLoadHook {
     [CmdletBinding()]
-    param($Key, $Arg)
+    param($Key, $Arg, [ValidateSet('Completion','Execute')][string]$Trigger='Completion')
 
     $line = ''
     $cursorPos = 0
+    $ast = $null
+    $tokens = $null
+    $errors = $null
     $needsRedraw = $false
+    $allowExecution = $true
 
     try {
-        [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferState(
-            [ref]$line, [ref]$cursorPos
-        )
-        $command = ($line.TrimStart() -split '\s+', 2)[0]
-        if (-not (Test-LazyRegistrationName $command) -or $script:LazyLoaded.Contains($command)) { return }
+        [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferState([ref]$line, [ref]$cursorPos)
+        [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferState([ref]$ast, [ref]$tokens, [ref]$errors, [ref]$cursorPos)
+        # Preserve PSReadLine's multiline and syntax-error handling.
+        if ($Trigger -eq 'Execute' -and $errors.Count -gt 0) { return }
+        $commands = @(Get-LazyInteractiveCommands $ast $Trigger $cursorPos)
+        foreach ($command in $commands) {
+            if (-not (Test-LazyRegistrationCandidate $command)) { continue }
+            # Fail closed before reading or executing registrations in elevated sessions.
+            if (Test-LazyElevatedSession) { continue }
+            $entry = Read-LazyRegistration $command
+            if ($null -eq $entry -or $entry.Trigger -notin @($Trigger,'Both')) { continue }
+            if (Test-LazyActionSnapshot $script:LazyLoaded $entry) { continue }
 
-        # Fail closed before reading or executing any registration in elevated sessions.
-        if (Test-LazyElevatedSession) { return }
-        $entry = Read-LazyRegistration $command
-        if ($null -eq $entry) { return }
+            if (-not $needsRedraw) {
+                [Microsoft.PowerShell.PSConsoleReadLine]::SetCursorPosition($line.Length)
+                [Console]::Write("`e[0K")
+                Write-Host ""
+                $needsRedraw = $true
+            }
+            # Approval and execution use the same validated snapshot.
+            if (-not (Request-LazyLoadApproval $entry)) {
+                $allowExecution = $false
+                return
+            }
 
-        # Move to the end of the editing buffer before any terminal output.
-        [Microsoft.PowerShell.PSConsoleReadLine]::SetCursorPosition($line.Length)
-        [Console]::Write("`e[0K")
-        Write-Host ""
-        $needsRedraw = $true
-
-        # Approval and execution use the same validated in-memory entry.
-        # The file is never read again after the approval prompt.
-        if (-not (Request-LazyLoadApproval $entry)) { return }
-
-        Write-Host "Lazy loading: $command" -ForegroundColor Green
-        $ErrorActionPreference = 'Stop'
-        if ($entry.Type -eq 'Module') {
-            Import-Module -Name $entry.Value -Global -ErrorAction Stop
-        } else {
-            & ([scriptblock]::Create($entry.Value))
+            Write-Host "Lazy loading: $command" -ForegroundColor Green
+            $ErrorActionPreference = 'Stop'
+            if ($entry.Type -eq 'Module') {
+                Import-Module -Name $entry.Value -Global -ErrorAction Stop
+            } else {
+                # Explicit global functions and environment changes survive this scope.
+                $action = [scriptblock]::Create($entry.Value)
+                & $action | Out-Host
+            }
+            Set-LazyActionSnapshot $script:LazyLoaded $entry
         }
-        [void]$script:LazyLoaded.Add($command)
     } catch {
+        $allowExecution = $false
         if (-not $needsRedraw) {
             [Microsoft.PowerShell.PSConsoleReadLine]::SetCursorPosition($line.Length)
             [Console]::Write("`e[0K")
@@ -55,7 +84,11 @@ function Invoke-LazyLoadHook {
                 [Microsoft.PowerShell.PSConsoleReadLine]::SetCursorPosition($cursorPos)
             }
         } finally {
-            [Microsoft.PowerShell.PSConsoleReadLine]::Complete($Key, $Arg)
+            if ($Trigger -eq 'Completion') {
+                [Microsoft.PowerShell.PSConsoleReadLine]::Complete($Key, $Arg)
+            } elseif ($allowExecution) {
+                [Microsoft.PowerShell.PSConsoleReadLine]::AcceptLine($Key, $Arg)
+            }
         }
     }
 }

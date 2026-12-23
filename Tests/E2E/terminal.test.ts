@@ -199,3 +199,70 @@ test('elevated policy skips automatic loading', async () => withSession(async s 
     assert.ok(!s.screen().includes('LazyPS: Approve'));
     assert.equal(await s.actions(), '');
 }, 'elevated'));
+
+test('Enter activates before executing and aliases share the group', async () => withSession(async s => {
+    await s.typeLine('lazypsrun -Item v');
+    s.send('\t');
+    await s.lineContains('vanilla');
+    assert.ok(!s.screen().includes('LazyPS: Approve lazypsrun'));
+    s.send('\r');
+    await s.lineContains('[y/N]:');
+    await s.contains('Group: runtime');
+    s.send('y');
+    await s.contains('E2E_RESULT:vanilla/yes');
+    await s.waitFor('empty prompt', () => s.currentLine().trim() === 'LPS>');
+    await s.typeLine('lazypsother -Item next');
+    s.send('\r');
+    await s.contains('E2E_RESULT:next/yes');
+    assert.equal(await s.actions(), 'activated;');
+    assert.ok(!s.screen().includes('LazyPS: Approve lazypsother'));
+}));
+
+test('declining Enter preserves command without running it; retry can approve', async () => withSession(async s => {
+    await s.typeLine('lazypsrun -Item blocked');
+    s.send('\r');
+    await s.lineContains('[y/N]:');
+    s.send('n');
+    await s.lineContains('LPS> lazypsrun -Item blocked');
+    assert.ok(!s.screen().includes('E2E_RESULT:blocked'));
+    assert.equal(await s.actions(), '');
+    s.send('\r');
+    await s.lineContains('[y/N]:');
+    s.send('y');
+    await s.contains('E2E_RESULT:blocked/yes');
+}));
+
+test('failed initialization blocks Enter, preserves input', async () => withSession(async s => {
+    await s.typeLine('lazypsrunfail -Item blocked');
+    s.send('\r');
+    await s.lineContains('[y/N]:');
+    s.send('y');
+    await s.contains('Lazy loading failed: E2E_EXEC_FAILURE');
+    await s.lineContains('LPS> lazypsrunfail -Item blocked');
+    assert.ok(!s.screen().includes('E2E_RESULT:blocked'));
+}));
+
+test('Both triggers load only once across Tab and Enter', async () => withSession(async s => {
+    await prompt(s, 'lazypsboth');
+    s.send('y');
+    await s.runCompleted('vanilla');
+    assert.equal(await s.actions(), 'both;');
+    assert.equal(s.screen().split('LazyPS: Approve lazypsboth').length, 2);
+}));
+
+test('completion-only action is not loaded on Enter', async () => withSession(async s => {
+    await s.typeLine('lazypsaccept -Item plain');
+    await s.runCompleted('plain');
+    assert.equal(await s.actions(), '');
+}));
+
+test('Enter supports a command not yet defined', async () => withSession(async s => {
+    await s.typeLine("Add-LazyLoad lazypsmissing -Trigger Execute -LazyCallCommand 'function global:lazypsmissing { Write-Host E2E_MISSING_OK }'");
+    s.send('\r');
+    await s.waitFor('empty prompt', () => s.currentLine().trim() === 'LPS>');
+    await s.typeLine('lazypsmissing');
+    s.send('\r');
+    await s.lineContains('[y/N]:');
+    s.send('y');
+    await s.waitFor('executed missing command', () => s.screen().split('\n').some(line => line.trim() === 'E2E_MISSING_OK'));
+}));
